@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>rana dashboard</title>
+<style>
+  :root {
+    --accent:  #CC785C;
+    --dim:     #666666;
+    --success: #7EC8A4;
+    --warn:    #F5C07A;
+    --info:    #7AB8F5;
+    --error:   #e06c6c;
+    --bg:      #0e0e0e;
+    --panel:   #141414;
+    --panel-hover: #1a1a1a;
+    --border:  #222222;
+    --border-light: #2c2c2c;
+    --text:    #d0d0d0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Fira Code', 'Cascadia Code', 'JetBrains Mono', 'Consolas', monospace;
+    font-size: 13px;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ── Header ─────────────────────────────────────── */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 20px;
+    height: 42px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    flex-shrink: 0;
+  }
+
+  header h1 {
+    font-size: 15px;
+    font-weight: 700;
+    background: linear-gradient(90deg, #CC785C, #F5C07A, #7EC8A4);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    letter-spacing: 0.02em;
+    flex-shrink: 0;
+  }
+
+  .hdr-sep {
+    width: 1px;
+    height: 18px;
+    background: var(--border);
+    flex-shrink: 0;
+  }
+
+  .hdr-stat {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--dim);
+    white-space: nowrap;
+  }
+  .hdr-val         { color: var(--text); font-weight: 600; }
+  .hdr-val.live    { color: var(--success); }
+  .hdr-val.warn    { color: var(--warn); }
+
+  .status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--dim);
+    display: inline-block;
+    transition: background 0.3s, box-shadow 0.3s;
+    flex-shrink: 0;
+  }
+  .status-dot.connected {
+    background: var(--success);
+    box-shadow: 0 0 5px var(--success);
+  }
+
+  .kbd {
+    font-size: 10px;
+    color: var(--dim);
+    border: 1px solid var(--border-light);
+    border-radius: 3px;
+    padding: 1px 4px;
+    line-height: 1.4;
+  }
+
+  /* ── Panels ─────────────────────────────────────── */
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    overflow: hidden;
+  }
+
+  .panel {
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 0 14px;
+    height: 30px;
+    font-size: 11px;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  .panel-body {
+    overflow-y: auto;
+    padding: 10px 14px;
+    flex: 1;
+  }
+
+  /* ── Agent tree ─────────────────────────────────── */
+  .agent-row {
+    display: grid;
+    grid-template-columns: 14ch 8ch 13ch 12ch 10ch 8ch auto;
+    gap: 0;
+    padding: 5px 6px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: background 0.1s;
+    align-items: center;
+    margin-bottom: 1px;
+  }
+  .agent-row.stale { opacity: 0.38; }
+  .agent-row:hover { background: var(--panel-hover); }
+  .agent-row.selected { background: #1a2a1e; }
+  .agent-row.selected:hover { background: #1e2e22; }
+
+  .agent-row.header {
+    color: var(--dim);
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 6px;
+    margin-bottom: 4px;
+    cursor: default;
+    border-radius: 0;
+  }
+  .agent-row.header:hover { background: transparent; }
+
+  .kill-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--dim);
+    cursor: pointer;
+    font-size: 10px;
+    padding: 2px 5px;
+    border-radius: 3px;
+    line-height: 1;
+    opacity: 0;
+    transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .agent-row:hover .kill-btn { opacity: 1; }
+  .kill-btn:hover { color: var(--error); border-color: var(--error); }
+  .kill-btn.killing { color: var(--warn); border-color: var(--warn); opacity: 1; }
+
+  .status-badge {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    display: inline-block;
+  }
+  .status-badge.active  { background: rgba(126,200,164,0.12); color: var(--success); }
+  .status-badge.done    { background: rgba(102,102,102,0.12); color: var(--dim); }
+  .status-badge.blocked { background: rgba(245,192,122,0.15); color: var(--warn); }
+  .status-badge.idle    { background: rgba(102,102,102,0.08); color: var(--dim); }
+
+  /* ── Task board ─────────────────────────────────── */
+  .task-board-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 12px;
+    align-content: start;
+  }
+
+  .task-col-header {
+    font-size: 10px;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .col-count {
+    background: var(--border);
+    border-radius: 8px;
+    padding: 0 5px;
+    font-size: 10px;
+    color: var(--dim);
+    min-width: 16px;
+    text-align: center;
+  }
+
+  .task-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--border);
+    border-radius: 4px;
+    padding: 7px 10px;
+    margin-bottom: 6px;
+    transition: border-color 0.15s;
+  }
+  .task-card:hover { border-color: var(--border-light); }
+  .task-card.pending  { border-left-color: #444; }
+  .task-card.running  { border-left-color: var(--success); }
+  .task-card.done     { border-left-color: transparent; opacity: 0.55; }
+
+  .task-card .desc { font-size: 12px; line-height: 1.4; }
+  .task-card .meta { color: var(--dim); font-size: 10px; margin-top: 4px; }
+  .task-card.running .desc { color: var(--text); }
+  .task-card.done    .desc { color: var(--dim); }
+
+  /* ── Log feed ───────────────────────────────────── */
+  .log-line {
+    display: grid;
+    grid-template-columns: 9ch auto 1fr;
+    gap: 8px;
+    padding: 2px 0;
+    font-size: 12px;
+    line-height: 1.7;
+    align-items: baseline;
+  }
+  .log-why {
+    grid-column: 3;
+    color: var(--dim);
+    font-size: 11px;
+    line-height: 1.5;
+    padding-bottom: 2px;
+  }
+  .log-ts { color: var(--dim); font-size: 11px; }
+
+  .log-badge {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+  .log-badge.READ    { background: rgba(122,184,245,0.12); color: var(--info); }
+  .log-badge.WRITE   { background: rgba(204,120,92,0.14);  color: var(--accent); }
+  .log-badge.MESSAGE { background: rgba(126,200,164,0.12); color: var(--success); }
+  .log-badge.BLOCKED { background: rgba(245,192,122,0.15); color: var(--warn); }
+  .log-badge.EXEC    { background: rgba(180,120,220,0.12); color: #b47cdc; }
+
+  /* ── Agent detail ───────────────────────────────── */
+  .detail-row {
+    display: grid;
+    grid-template-columns: 13ch 1fr;
+    padding: 4px 0;
+    align-items: baseline;
+    font-size: 12px;
+  }
+  .detail-label { color: var(--dim); font-size: 11px; }
+
+  .detail-section {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .detail-section-title {
+    font-size: 10px;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 8px;
+  }
+
+  .task-item {
+    display: grid;
+    grid-template-columns: 14px 1fr;
+    gap: 6px;
+    padding: 3px 0;
+    align-items: baseline;
+    font-size: 12px;
+  }
+
+  /* ── Progress bars ──────────────────────────────── */
+  .progress-wrap {
+    flex: 1;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+    min-width: 40px;
+    max-width: 90px;
+  }
+  .progress-bar {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.4s ease;
+  }
+
+  /* ── Accounts panel ─────────────────────────────── */
+  .acct-card {
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    transition: border-color 0.15s;
+  }
+  .acct-card:hover { border-color: var(--border-light); }
+  .acct-card.acct-active { border-left-color: var(--success); }
+
+  .acct-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 7px;
+  }
+  .acct-name { font-size: 12px; font-weight: 600; color: var(--accent); flex: 1; }
+
+  .acct-use-btn {
+    background: none;
+    border: 1px solid var(--border-light);
+    color: var(--dim);
+    cursor: pointer;
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-family: inherit;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .acct-use-btn:hover { color: var(--success); border-color: var(--success); }
+  .acct-use-btn.switching { color: var(--warn); border-color: var(--warn); pointer-events: none; }
+
+  .acct-badge-active {
+    font-size: 10px;
+    color: var(--success);
+    padding: 2px 8px;
+    border: 1px solid rgba(126,200,164,0.3);
+    border-radius: 3px;
+    font-weight: 600;
+  }
+
+  .acct-usage-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--dim);
+    margin-bottom: 3px;
+  }
+  .acct-label { width: 2.5ch; flex-shrink: 0; }
+  .acct-meta { font-size: 10px; color: var(--dim); margin-top: 3px; }
+
+  /* ── Log detail header ──────────────────────────── */
+  .log-detail-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+  }
+  .log-detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 12px;
+    font-size: 11px;
+  }
+  .log-detail-item { display: flex; gap: 6px; align-items: baseline; }
+  .log-detail-label { color: var(--dim); font-size: 10px; width: 6ch; flex-shrink: 0; }
+
+  /* ── Utilities ──────────────────────────────────── */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2e2e2e; border-radius: 2px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3a3a3a; }
+
+  .dim    { color: var(--dim); }
+  .accent { color: var(--accent); }
+  .empty  {
+    color: var(--dim);
+    font-style: italic;
+    padding: 28px 0;
+    text-align: center;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>rana</h1>
+  <div class="hdr-sep"></div>
+  <div class="hdr-stat">agents <span class="hdr-val" id="hdr-agents">0</span></div>
+  <div class="hdr-stat">active <span class="hdr-val live" id="hdr-active">0</span></div>
+  <div class="hdr-stat">blocked <span class="hdr-val warn" id="hdr-blocked">0</span></div>
+  <div class="hdr-stat">tasks <span class="hdr-val" id="hdr-tasks">0</span></div>
+  <span style="margin-left:auto;display:flex;align-items:center;gap:12px">
+    <span style="font-size:10px;color:var(--dim)" id="last-updated"></span>
+    <div class="hdr-sep"></div>
+    <span style="font-size:10px;color:var(--dim)">
+      <span class="kbd">j/k</span> navigate &ensp;
+      <span class="kbd">esc</span> deselect
+    </span>
+    <div class="hdr-sep"></div>
+    <span style="display:flex;align-items:center;gap:6px;font-size:11px">
+      <span class="status-dot" id="dot"></span>
+      <span id="conn-label" style="color:var(--dim)">connecting…</span>
+    </span>
+  </span>
+</header>
+
+<div class="panels">
+  <!-- Panel 1: Agent Tree -->
+  <div class="panel">
+    <div class="panel-header">
+      <span>Agents</span>
+      <span id="agent-count" class="dim" style="font-size:10px">—</span>
+    </div>
+    <div class="panel-body" id="agent-tree">
+      <div class="empty">Waiting for agent sessions…</div>
+    </div>
+  </div>
+
+  <!-- Panel 2: Task Board -->
+  <div class="panel">
+    <div class="panel-header">
+      <span>Tasks</span>
+      <span id="task-total" class="dim" style="font-size:10px">—</span>
+    </div>
+    <div class="panel-body" id="task-board">
+      <div class="empty">No tasks found</div>
+    </div>
+  </div>
+
+  <!-- Panel 3: Log + Detail -->
+  <div class="panel">
+    <div class="panel-header">
+      <span>Log <span id="log-role" class="accent" style="text-transform:none;letter-spacing:0"></span></span>
+      <span class="dim" style="font-size:10px" id="log-count"></span>
+    </div>
+    <div class="panel-body" id="log-feed">
+      <div class="empty">Click an agent to view log &amp; detail</div>
+    </div>
+  </div>
+
+  <!-- Panel 4: Accounts -->
+  <div class="panel">
+    <div class="panel-header">
+      <span>Accounts</span>
+      <span id="acct-count" class="dim" style="font-size:10px">—</span>
+    </div>
+    <div class="panel-body" id="accounts-panel">
+      <div class="empty">Loading accounts…</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let ws = null
+let state = { agents: [], tasks: [], usage: null }
+let selectedRole = null
+let reconnectTimer = null
+let logAutoScroll = true
+let firstLoad = true
+
+// ── WebSocket ────────────────────────────────────────
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws'
+  ws = new WebSocket(`${proto}://${location.host}`)
+
+  ws.onopen = () => {
+    document.getElementById('dot').className = 'status-dot connected'
+    document.getElementById('conn-label').textContent = 'connected'
+    document.getElementById('conn-label').style.color = 'var(--success)'
+    clearTimeout(reconnectTimer)
+  }
+
+  ws.onmessage = (ev) => {
+    const messages = JSON.parse(ev.data)
+    for (const msg of messages) {
+      if (msg.type === 'agents') state.agents = msg.data
+      if (msg.type === 'tasks')  state.tasks  = msg.data
+      if (msg.type === 'usage')  state.usage  = msg.data
+    }
+    if (firstLoad && state.agents && state.agents.length > 0) {
+      selectedRole = state.agents[0].role
+      firstLoad = false
+    }
+    render()
+    const now = new Date()
+    document.getElementById('last-updated').textContent =
+      'updated ' + [now.getHours(), now.getMinutes(), now.getSeconds()]
+        .map(n => String(n).padStart(2, '0')).join(':')
+  }
+
+  ws.onclose = () => {
+    document.getElementById('dot').className = 'status-dot'
+    document.getElementById('conn-label').textContent = 'disconnected'
+    document.getElementById('conn-label').style.color = 'var(--dim)'
+    reconnectTimer = setTimeout(connect, 3000)
+  }
+}
+
+// ── Keyboard navigation ──────────────────────────────
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
+  const agents = state.agents || []
+  if (!agents.length) return
+
+  const idx = agents.findIndex(a => a.role === selectedRole)
+
+  if (e.key === 'j' || e.key === 'ArrowDown') {
+    e.preventDefault()
+    selectAgent(agents[idx < agents.length - 1 ? idx + 1 : 0].role)
+  } else if (e.key === 'k' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    selectAgent(agents[idx > 0 ? idx - 1 : agents.length - 1].role)
+  } else if (e.key === 'Escape') {
+    selectedRole = null
+    render()
+  }
+})
+
+// Pause auto-scroll when user scrolls up in the log
+document.getElementById('log-feed').addEventListener('scroll', function () {
+  logAutoScroll = this.scrollHeight - this.scrollTop - this.clientHeight < 30
+})
+
+// ── Formatting ───────────────────────────────────────
+function fmtDuration(isoStart) {
+  if (!isoStart) return '—'
+  const ms = Date.now() - new Date(isoStart).getTime()
+  const s  = Math.floor(ms / 1000)
+  if (s < 60)  return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60)  return `${m}m`
+  return `${Math.floor(m / 60)}h${m % 60}m`
+}
+
+function fmtTokens(n) {
+  if (!n) return '0'
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`
+  if (n >= 1e3) return `${(n / 1e3).toFixed(0)}k`
+  return String(n)
+}
+
+function fmtTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return [d.getHours(), d.getMinutes(), d.getSeconds()]
+    .map(n => String(n).padStart(2, '0')).join(':')
+}
+
+function fmtMinutes(m) {
+  if (m >= 60) return `${Math.floor(m / 60)}h${m % 60}m`
+  return `${m}m`
+}
+
+function statusDot(status) {
+  return { active: '●', done: '✔', blocked: '⚠', idle: '○' }[status] || '○'
+}
+
+// ── Render ───────────────────────────────────────────
+function renderAgentTree() {
+  const el    = document.getElementById('agent-tree')
+  const count = document.getElementById('agent-count')
+  const agents = state.agents || []
+
+  const activeCount  = agents.filter(a => a.status === 'active').length
+  const blockedCount = agents.filter(a => a.status === 'blocked').length
+
+  count.textContent = `${agents.length} agent${agents.length !== 1 ? 's' : ''}`
+  document.getElementById('hdr-agents').textContent  = agents.length
+  document.getElementById('hdr-active').textContent  = activeCount
+  document.getElementById('hdr-blocked').textContent = blockedCount
+
+  if (!agents.length) {
+    el.innerHTML = '<div class="empty">Waiting for agent sessions…</div>'
+    return
+  }
+
+  let html = `<div class="agent-row header">
+    <span>role</span><span>type</span><span>status</span>
+    <span>model</span><span>active</span><span>tokens</span><span></span>
+  </div>`
+
+  for (const a of agents) {
+    const lastActiveMins = a.lastActiveAt
+      ? Math.floor((Date.now() - new Date(a.lastActiveAt).getTime()) / 60_000)
+      : null
+    const isStale = lastActiveMins !== null && lastActiveMins > 30
+    const cls     = (selectedRole === a.role ? ' selected' : '') + (isStale ? ' stale' : '')
+
+    const badge  = `<span class="status-badge ${a.status || 'idle'}">${statusDot(a.status)} ${a.status || 'idle'}</span>`
+    const total  = fmtTokens((a.tokensIn || 0) + (a.tokensOut || 0))
+    const prefix = a.parentSessionId ? '└ ' : ''
+
+    let lastActiveLabel = '<span style="color:var(--dim)">—</span>'
+    if (lastActiveMins !== null) {
+      const ago   = lastActiveMins < 1    ? 'just now'
+                  : lastActiveMins < 60   ? `${lastActiveMins}m`
+                  : lastActiveMins < 1440 ? `${Math.floor(lastActiveMins / 60)}h`
+                  : `${Math.floor(lastActiveMins / 1440)}d`
+      const color = lastActiveMins < 5  ? 'var(--success)'
+                  : lastActiveMins < 30 ? 'var(--text)'
+                  : 'var(--dim)'
+      lastActiveLabel = `<span style="color:${color};font-size:11px">${ago}</span>`
+    }
+
+    const killBtn = a.pid
+      ? `<button class="kill-btn" title="Kill pid ${a.pid}"
+           onclick="event.stopPropagation(); killAgent('${a.sessionId}', ${a.pid}, this)">✕</button>`
+      : `<button class="kill-btn" title="Dismiss"
+           onclick="event.stopPropagation(); dismissAgent('${a.sessionId}', this)">✕</button>`
+
+    const shortModel = (a.model || 'unknown').replace(/^claude-/, '').slice(0, 10)
+
+    html += `<div class="agent-row${cls}" data-role="${a.role}" onclick="selectAgent('${a.role}')">
+      <span style="font-size:12px">${prefix}${a.role}</span>
+      <span class="dim" style="font-size:11px">${a.type}</span>
+      <span>${badge}</span>
+      <span class="dim" style="font-size:11px">${shortModel}</span>
+      <span>${lastActiveLabel}</span>
+      <span class="dim" style="font-size:11px">${total}</span>
+      ${killBtn}
+    </div>`
+  }
+  el.innerHTML = html
+}
+
+function renderTaskBoard() {
+  const el    = document.getElementById('task-board')
+  const tasks = state.tasks || []
+
+  document.getElementById('task-total').textContent = `${tasks.length} task${tasks.length !== 1 ? 's' : ''}`
+  document.getElementById('hdr-tasks').textContent  = tasks.length
+
+  if (!tasks.length) {
+    el.innerHTML = '<div class="empty">No tasks found</div>'
+    return
+  }
+
+  const pending = tasks.filter(t => t.status === 'pending')
+  const running = tasks.filter(t => t.status === 'running')
+  const done    = tasks.filter(t => t.status === 'done')
+
+  function col(label, items, cls) {
+    const cards = items.map(t =>
+      `<div class="task-card ${cls}">
+        <div class="desc">${t.description || ''}</div>
+        ${t.assignedTo ? `<div class="meta">${t.assignedTo}</div>` : ''}
+      </div>`
+    ).join('')
+    return `<div>
+      <div class="task-col-header">
+        <span>${label}</span>
+        <span class="col-count">${items.length}</span>
+      </div>
+      ${cards || '<div class="dim" style="font-size:11px;padding:6px 0;font-style:italic">empty</div>'}
+    </div>`
+  }
+
+  el.innerHTML = `<div class="task-board-grid">
+    ${col('Pending', pending, 'pending')}
+    ${col('Running', running, 'running')}
+    ${col('Done', done, 'done')}
+  </div>`
+}
+
+function renderLogFeed() {
+  const el   = document.getElementById('log-feed')
+  const role = document.getElementById('log-role')
+  const cnt  = document.getElementById('log-count')
+
+  if (!selectedRole) {
+    el.innerHTML = '<div class="empty">Click an agent to view log &amp; detail</div>'
+    role.textContent = ''
+    cnt.textContent  = ''
+    return
+  }
+
+  const agent = (state.agents || []).find(a => a.role === selectedRole)
+  role.textContent = '· ' + selectedRole
+
+  if (!agent) {
+    el.innerHTML = '<div class="empty">Agent not found</div>'
+    return
+  }
+
+  // Compact detail header
+  const cost = agent.costUsd || 0
+  const tasks = agent.tasks || []
+  const running = tasks.filter(t => t.status === 'running').length
+  const done    = tasks.filter(t => t.status === 'done').length
+  const pending = tasks.filter(t => t.status === 'pending').length
+
+  const detailHtml = `<div class="log-detail-header">
+    <div class="log-detail-grid">
+      <div class="log-detail-item"><span class="log-detail-label">type</span><span class="dim" style="font-size:11px">${agent.type || '—'}</span></div>
+      <div class="log-detail-item"><span class="log-detail-label">status</span><span class="status-badge ${agent.status || 'idle'}" style="font-size:10px">${statusDot(agent.status)} ${agent.status || 'idle'}</span></div>
+      <div class="log-detail-item"><span class="log-detail-label">model</span><span class="dim" style="font-size:11px">${(agent.model || '—').replace(/^claude-/, '').slice(0, 14)}</span></div>
+      <div class="log-detail-item"><span class="log-detail-label">runtime</span><span style="font-size:11px">${fmtDuration(agent.startedAt)}</span></div>
+      <div class="log-detail-item"><span class="log-detail-label">tokens</span><span style="font-size:11px">${fmtTokens((agent.tokensIn||0)+(agent.tokensOut||0))}</span></div>
+      <div class="log-detail-item"><span class="log-detail-label">cost</span><span style="font-size:11px;color:${cost > 0.1 ? 'var(--warn)' : 'var(--text)'}">$${cost.toFixed(4)}</span></div>
+      ${tasks.length ? `<div class="log-detail-item" style="grid-column:1/-1"><span class="log-detail-label">tasks</span><span style="font-size:11px">${running ? `<span style="color:var(--success)">${running} running</span> · ` : ''}${pending} pending · <span class="dim">${done} done</span></span></div>` : ''}
+    </div>
+  </div>`
+
+  const entries = agent.logEntries || []
+  cnt.textContent = entries.length ? `${entries.length} entries` : ''
+
+  let logHtml = ''
+  if (!entries.length) {
+    logHtml = '<div class="empty" style="padding:16px 0">No log entries yet</div>'
+  } else {
+    for (const e of entries.slice(-100)) {
+      const label = e.label || 'READ'
+      logHtml += `<div class="log-line">
+        <span class="log-ts">[${fmtTime(e.timestamp)}]</span>
+        <span class="log-badge ${label}">${label}</span>
+        <span style="font-size:12px">${e.action || ''}</span>
+      </div>`
+      if (e.why) {
+        logHtml += `<div class="log-line"><span></span><span></span><span class="log-why">↳ ${e.why}</span></div>`
+      }
+    }
+  }
+
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30
+  el.innerHTML = detailHtml + logHtml
+  if (logAutoScroll || atBottom) el.scrollTop = el.scrollHeight
+}
+
+function usageBar(pct) {
+  const w     = Math.min(100, Math.max(0, pct))
+  const color = w < 60 ? 'var(--success)' : w < 85 ? 'var(--warn)' : 'var(--error)'
+  return { bar: `<div class="progress-wrap"><div class="progress-bar" style="width:${w}%;background:${color}"></div></div>`, valColor: color }
+}
+
+function renderAccountsPanel() {
+  const el = document.getElementById('accounts-panel')
+  const countEl = document.getElementById('acct-count')
+
+  if (!state.usage) {
+    el.innerHTML = '<div class="empty">Loading accounts…</div>'
+    return
+  }
+
+  const { accounts, schedulerState } = state.usage
+  if (!accounts || !accounts.length) {
+    el.innerHTML = '<div class="empty">No accounts configured</div>'
+    return
+  }
+
+  countEl.textContent = `${accounts.length} account${accounts.length !== 1 ? 's' : ''}`
+
+  let html = ''
+  for (const acct of accounts) {
+    const snap     = acct.snapshot
+    const isActive = schedulerState?.activeAccount === acct.name
+    const toolLabel = acct.tool === 'claude' ? 'Claude Code' : 'Codex'
+
+    const useBtn = isActive
+      ? `<span class="acct-badge-active">active</span>`
+      : `<button class="acct-use-btn" onclick="switchAccount('${acct.name}', this)">use</button>`
+
+    let usageHtml = ''
+    if (acct.isSubscription) {
+      const winPct    = snap?.windowUsedPct  ?? 0
+      const weekPct   = snap?.weeklyUsedPct  ?? 0
+      const resetMins = snap?.minutesUntilReset ?? 300
+      const hasWeekly = (snap?.weeklyTokenCap ?? 0) > 0
+      const { bar: winBar, valColor: winColor } = usageBar(winPct)
+      const { bar: weekBar, valColor: weekColor } = usageBar(weekPct)
+      usageHtml = `
+        <div class="acct-usage-row"><span class="acct-label">5h</span>${winBar}<span style="color:${winColor}">${winPct.toFixed(0)}%</span></div>
+        ${hasWeekly ? `<div class="acct-usage-row"><span class="acct-label">7d</span>${weekBar}<span style="color:${weekColor}">${weekPct.toFixed(0)}%</span></div>` : ''}
+        <div class="acct-meta">↺ ${fmtMinutes(resetMins)}${snap?.tokenCap ? ` · cap ${fmtTokens(snap.tokenCap)}` : ''}</div>`
+    } else {
+      const used      = snap?.costUsd      ?? 0
+      const budget    = snap?.budgetUsd    ?? 0
+      const remaining = snap?.remainingUsd ?? budget
+      const usedPct   = budget > 0 ? Math.min(100, (used / budget) * 100) : 0
+      const winTokens = (acct.window?.tokensIn ?? 0) + (acct.window?.tokensOut ?? 0)
+      const resetMins = snap?.minutesUntilReset ?? null
+      const { bar: monthBar, valColor: remColor } = usageBar(usedPct)
+      usageHtml = `
+        <div class="acct-usage-row"><span class="acct-label">mo</span>${monthBar}<span style="color:${remColor}">$${remaining.toFixed(2)} left</span></div>
+        <div class="acct-meta">$${used.toFixed(2)} / $${budget.toFixed(2)}${winTokens ? ` · 5h: ${fmtTokens(winTokens)}` : ''}${resetMins !== null ? ` · ↺ ${fmtMinutes(resetMins)}` : ''}</div>`
+    }
+
+    html += `<div class="acct-card${isActive ? ' acct-active' : ''}">
+      <div class="acct-header">
+        <span class="acct-name">${acct.name}</span>
+        <span class="dim" style="font-size:10px">${toolLabel}</span>
+        ${useBtn}
+      </div>
+      ${usageHtml}
+    </div>`
+  }
+
+  el.innerHTML = html
+}
+
+function render() {
+  renderAgentTree()
+  renderTaskBoard()
+  renderLogFeed()
+  renderAccountsPanel()
+}
+
+function selectAgent(role) {
+  selectedRole  = role
+  logAutoScroll = true
+  render()
+  const row = document.querySelector(`[data-role="${CSS.escape(role)}"]`)
+  if (row) row.scrollIntoView({ block: 'nearest' })
+}
+
+async function killAgent(sessionId, pid, btn) {
+  if (!confirm(`Kill process (pid ${pid}) and remove agent?`)) return
+  btn.textContent = '…'
+  btn.classList.add('killing')
+  try {
+    const res  = await fetch('/api/kill', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ pid, sessionId }),
+    })
+    const data = await res.json()
+    if (data.ok) {
+      btn.textContent = '✔'
+      btn.closest('.agent-row').style.opacity = '0.3'
+    } else {
+      btn.textContent = '✕'
+      btn.classList.remove('killing')
+      alert('Kill failed: ' + (data.error || 'unknown error'))
+    }
+  } catch (err) {
+    btn.textContent = '✕'
+    btn.classList.remove('killing')
+    alert('Kill failed: ' + err.message)
+  }
+}
+
+async function dismissAgent(sessionId, btn) {
+  btn.textContent = '…'
+  btn.classList.add('killing')
+  try {
+    await fetch('/api/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId }),
+    })
+    btn.closest('.agent-row').style.transition = 'opacity 0.3s'
+    btn.closest('.agent-row').style.opacity = '0'
+    setTimeout(() => btn.closest('.agent-row').remove(), 300)
+  } catch (err) {
+    btn.textContent = '✕'
+    btn.classList.remove('killing')
+  }
+}
+
+async function switchAccount(accountName, btn) {
+  btn.textContent = '…'
+  btn.classList.add('switching')
+  try {
+    const res  = await fetch('/api/switch', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ accountName }),
+    })
+    const data = await res.json()
+    if (!data.ok) {
+      btn.textContent = 'use'
+      btn.classList.remove('switching')
+    }
+    // WS broadcast will re-render with updated active account
+  } catch {
+    btn.textContent = 'use'
+    btn.classList.remove('switching')
+  }
+}
+
+connect()
+</script>
+</body>
+</html>
